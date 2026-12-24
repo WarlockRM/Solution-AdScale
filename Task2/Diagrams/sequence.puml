@@ -1,0 +1,58 @@
+@startuml
+skinparam responseMessageBelowArrow true
+
+actor "DSP Партнер" as dsp
+participant "API Gateway" as apigtw
+box "Сервис ставок"
+participant "севис" as srv
+participant "снепшот БД" as cashe
+end box
+database "Кеш кампаний\nв Redis" as redis
+database "БД кампаний" as db
+queue "Kafka" as kafka
+participant "Сервис статистики" as stat
+participant "БД статистики" as statdb
+
+== инициализация ==
+redis -> db: загрузка снепшота кампаний
+db --> redis:
+srv ->srv : запуск сервиса
+srv ->cashe : команда на загрузку кеша
+cashe -> redis: запрос снепшота
+redis --> cashe:
+cashe -> srv: кеш загружен
+
+== обработка запросов ==
+
+dsp -> apigtw: openRTB request
+
+apigtw->srv: bidding request
+
+alt Успешный кейс
+  srv->cashe : запрос кампаний 
+  cashe-->srv
+  srv->srv: выбор участника,\nформироване ответа
+else  промах кеша
+  srv->cashe : запрос кампаний 
+  cashe->db: запрос кампании напрямую из БД
+  cashe<--db: обновление кеша
+  srv<--cashe
+  srv->srv: выбор участника,\nформироване ответа
+else тайм-аут, сбой обработки запроса
+  srv->srv: формирование ответа "ставок нет"
+end  
+  srv->>kafka: статистика по операции, асинхонная отправка
+apigtw<--srv: bidding response
+dsp <-- apigtw: openRTB response
+  kafka->>stat: обработка сообщения
+  stat->>statdb: сохранение статистики
+
+== Периодические служебные операции ==
+
+redis -> db: бновление кеша
+db --> redis:
+cashe -> redis: обновление снепшота
+redis --> cashe:
+
+
+@enduml
