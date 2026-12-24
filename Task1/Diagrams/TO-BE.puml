@@ -35,6 +35,9 @@ System_Boundary(adScale, "AdScale Платформа") {
     Container(adCabinet, "Advertiser Dashboard\n(Рекламный кабинет)", "Node.js + JavaScript", "Web UI: управление кампаниями, отчётность")
 
     Container(adManagement, "Campaign Management\n(Сервис управления кампаниями)", "Node.js + JavaScript", "Управление кампаниями")
+
+    Container(dspProxy, "Взаимодействие с внешними DSS", "Java", "Работа с внешними DSP")
+
     ' ====================== База данных ======================
     ContainerDb(auctionDB, "База Аукциона", "PostgreSQL", "Ставки")  
     ContainerDb(statisticaDB, "База Статистики", "ClickHouse", "Учет кликов, просмотров") 
@@ -42,6 +45,7 @@ System_Boundary(adScale, "AdScale Платформа") {
     ContainerDb(clientCashe, "Кэш для ставок от клиентов", "Redis", "Кампании, предложения для аукционов") 
     ContainerDb(clientDB, "База данных рекламных кампаний клиентов adScale", "PostgreSQL", "Кампании")  
     ContainerDb(clientFinDB, "Фин. база  клиентов", "PostgreSQL", "Финансы")  
+
     
 }
 
@@ -61,7 +65,7 @@ Rel(analyticsService, statisticaDBr, "Запросы статистики (Чт�
 '============= обращение к системе ==========
 Rel(endUser, apiGateway,"Просмотр рекламы, клики", "HTTPS / REST API")
 Rel(advertiser, apiGateway,"Управляет кампаниями и бюджетами", "HTTPS", "HTTPS")
-Rel(dspPartner, apiGateway, "Запрос ставок у DSP-Партнеров", "HTTPS / OpenRTB")
+Rel(dspProxy, dspPartner, "Запрос ставок у DSP-Партнеров", "HTTPS / OpenRTB")
 '============= Показ рекламы и аукцион =======
 Rel(apiGateway, deliveryService, "Запрос на просмотр рекламы, клики", "gRPC")
 Rel(deliveryService, auctionEngine, "Запрос рекламного блока", "gRPC") 
@@ -69,7 +73,7 @@ Rel_R(auctionEngine, adServer, "Запрос ставок аукциона", "KA
 Rel(adServer, adService, "Запрос ставок у клиентов adScale", "gRPC") 
 Rel(adService, clientCashe, "Запрос данных кампании из кеша", "gRPC") 
 Rel(adService, adManagement, "Запрос данных кампании из БД", "gRPC") 
-Rel(apiGateway, adServer, "Запрос ставок у DSP-Партнеров", "gRPC")
+Rel(adServer, dspProxy, "Запрос ставок у DSP-Партнеров", "gRPC")
 Rel(auctionEngine, auctionDB, "обработка аукциона", "JDBC") 
 Rel(deliveryService, statsService, "информация о кликах", "Apache Kafka") 
 
