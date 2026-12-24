@@ -8,19 +8,15 @@ title C4 Container Diagram — AdScale (TO-BE)
 ' ====================== Акторы ======================
 Person(advertiser, "Рекламодатель", "Управляет кампаниями, бюджетами и ставками через личный кабинет")
 Person_Ext(endUser, "Пользователь сайта/приложения", "Просматривает рекламу, кликает по баннерам")
-
-System_Ext(dspPartner, "DSP-партнёр", "Отправляет bid-requests, получает bid-responses по OpenRTB")
+System_Ext(dspPartner, "DSP-партнёр", "принимает bid-requests, возвращает bid-responses по OpenRTB")
 System_Ext(paymentGateway, "Платёжный шлюз", "Обработка пополнения рекламных бюджетов")
 
-Container_Ext(apiGateway, "API Gateway", "Nginx/LUA", "Routing, rate limit, auth, circuit breaker")
 
 ' ====================== Монолит ======================
 System_Boundary(adScale, "AdScale Платформа") {
+    Container_Ext(apiGateway, "API Gateway", "Nginx/LUA", "Routing, rate limit, auth, circuit breaker")
 
-
-    Container(adServer, "Ad Server\n(Рекламный Сервер)", "C++, Go", "Принимает запросы на участие в торгах, запрашивает кандидатов в рекламу") 
-
-    Container(adService, "Own Ad Service\n(Рекламный сервис)", "C++, Go", "Принимает запросы на участие в аукционе для клиентов AdService, подбирает кандидатов в рекламу") 
+    Container(adService, "Bidding Service\n(Сервис ставок)", "C++, Go", "Принимает запросы на участие в аукционе для клиентов AdService, подбирает кандидатов в рекламу") 
 
     Container(auctionEngine, "Auction Engine\n(Сервер аукциона)", "C++", "Взвешивание ставок, бизнес-правила, расчёт победителя аукциона") 
 
@@ -35,18 +31,12 @@ System_Boundary(adScale, "AdScale Платформа") {
     Container(adCabinet, "Advertiser Dashboard\n(Рекламный кабинет)", "Node.js + JavaScript", "Web UI: управление кампаниями, отчётность")
 
     Container(adManagement, "Campaign Management\n(Сервис управления кампаниями)", "Node.js + JavaScript", "Управление кампаниями")
-
-    Container(dspProxy, "Взаимодействие с внешними DSS", "Java", "Работа с внешними DSP")
-
     ' ====================== База данных ======================
     ContainerDb(auctionDB, "База Аукциона", "PostgreSQL", "Ставки")  
     ContainerDb(statisticaDB, "База Статистики", "ClickHouse", "Учет кликов, просмотров") 
     ContainerDb(statisticaDBr, "База Аналитики", "ClickHouse", "Построение аналитики")    
-    ContainerDb(clientCashe, "Кэш для ставок от клиентов", "Redis", "Кампании, предложения для аукционов") 
     ContainerDb(clientDB, "База данных рекламных кампаний клиентов adScale", "PostgreSQL", "Кампании")  
     ContainerDb(clientFinDB, "Фин. база  клиентов", "PostgreSQL", "Финансы")  
-
-    
 }
 
 '============ Управление кампаниями =========
@@ -65,19 +55,20 @@ Rel(analyticsService, statisticaDBr, "Запросы статистики (Чт�
 '============= обращение к системе ==========
 Rel(endUser, apiGateway,"Просмотр рекламы, клики", "HTTPS / REST API")
 Rel(advertiser, apiGateway,"Управляет кампаниями и бюджетами", "HTTPS", "HTTPS")
-Rel(dspProxy, dspPartner, "Запрос ставок у DSP-Партнеров", "HTTPS / OpenRTB")
+'Rel(dspProxy, dsp, "Запрос ставок у подключенных DSP", "HTTPS / OpenRTB")
 '============= Показ рекламы и аукцион =======
 Rel(apiGateway, deliveryService, "Запрос на просмотр рекламы, клики", "gRPC")
 Rel(deliveryService, auctionEngine, "Запрос рекламного блока", "gRPC") 
-Rel_R(auctionEngine, adServer, "Запрос ставок аукциона", "KAFKA")
-Rel(adServer, adService, "Запрос ставок у клиентов adScale", "gRPC") 
-Rel(adService, clientCashe, "Запрос данных кампании из кеша", "gRPC") 
-Rel(adService, adManagement, "Запрос данных кампании из БД", "gRPC") 
-Rel(adServer, dspProxy, "Запрос ставок у DSP-Партнеров", "gRPC")
+Rel(auctionEngine, adService, "Запрос ставок у клиентов adScale", "gRPC") 
+Rel(adService, clientDB, "Запрос данных кампании из БД", "JDBC","в случае если недоступен снепшот в кеше Redis") 
+Rel(adService, statsService, "Статистика", "Apache Kafka")
 Rel(auctionEngine, auctionDB, "обработка аукциона", "JDBC") 
 Rel(deliveryService, statsService, "информация о кликах", "Apache Kafka") 
 
 Rel(statsService, statisticaDB, "пакетная запись кликов в БД", "JDBC") 
 Rel_U(statisticaDB, statisticaDBr, "репликация") 
+
+Rel(dspPartner,apiGateway, "Запрос ставок от DSP-партнера", "HTTPS / OpenRTB")
+Rel(apiGateway, adService, "Запрос ставок у клиентов adScale", "gRPC") 
 
 @enduml
