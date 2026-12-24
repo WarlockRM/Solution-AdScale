@@ -18,9 +18,9 @@ Container_Ext(apiGateway, "API Gateway", "Nginx/LUA", "Routing, rate limit, auth
 System_Boundary(adScale, "AdScale Платформа") {
 
 
-    Container(dspRouter, "DSP Gatewey\n(Рекламный шлюз)", "C++, Go", "Принимает HTTP-запросы, определяет пользователя, подбирает кандидатов в рекламу") 
+    Container(adServer, "Ad Server\n(Рекламный Сервер)", "C++, Go", "Принимает запросы на участие в торгах, запрашивает кандидатов в рекламу") 
 
-    Container(adServer, "Ad Server\n(Рекламный сервер)", "C++, Go", "Принимает HTTP-запросы, определяет пользователя, подбирает кандидатов в рекламу") 
+    Container(adService, "Own Ad Service\n(Рекламный сервис)", "C++, Go", "Принимает запросы на участие в аукционе для клиентов AdService, подбирает кандидатов в рекламу") 
 
     Container(auctionEngine, "Auction Engine\n(Сервер аукциона)", "C++", "Взвешивание ставок, бизнес-правила, расчёт победителя аукциона") 
 
@@ -42,6 +42,7 @@ System_Boundary(adScale, "AdScale Платформа") {
     ContainerDb(clientCashe, "Кэш для ставок от клиентов", "Redis", "Кампании, предложения для аукционов") 
     ContainerDb(clientDB, "База данных рекламных кампаний клиентов adScale", "PostgreSQL", "Кампании")  
     ContainerDb(clientFinDB, "Фин. база  клиентов", "PostgreSQL", "Финансы")  
+    
 }
 
 '============ Управление кампаниями =========
@@ -64,11 +65,11 @@ Rel(dspPartner, apiGateway, "Запрос ставок у DSP-Партнеров
 '============= Показ рекламы и аукцион =======
 Rel(apiGateway, deliveryService, "Запрос на просмотр рекламы, клики", "gRPC")
 Rel(deliveryService, auctionEngine, "Запрос рекламного блока", "gRPC") 
-Rel_R(auctionEngine, dspRouter, "Запрос ставок аукциона", "gRPC")
-Rel(dspRouter, adServer, "Запрос ставок у клиентов adScale", "gRPC") 
-Rel(adServer, clientCashe, "Запрос данных кампании из кеша", "gRPC") 
-Rel(adServer, adManagement, "Запрос данных кампании из БД", "gRPC") 
-Rel(apiGateway, dspRouter, "Запрос ставок у DSP-Партнеров", "gRPC")
+Rel_R(auctionEngine, adServer, "Запрос ставок аукциона", "KAFKA")
+Rel(adServer, adService, "Запрос ставок у клиентов adScale", "gRPC") 
+Rel(adService, clientCashe, "Запрос данных кампании из кеша", "gRPC") 
+Rel(adService, adManagement, "Запрос данных кампании из БД", "gRPC") 
+Rel(apiGateway, adServer, "Запрос ставок у DSP-Партнеров", "gRPC")
 Rel(auctionEngine, auctionDB, "обработка аукциона", "JDBC") 
 Rel(deliveryService, statsService, "информация о кликах", "Apache Kafka") 
 
