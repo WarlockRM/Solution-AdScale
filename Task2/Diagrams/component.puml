@@ -1,0 +1,41 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+hide stereotype
+
+
+LAYOUT_LEFT_RIGHT()
+
+title C4 Container Diagram — AdScale (TO-BE)
+
+System_Ext(dspPartner, "DSP-партнёр", "принимает bid-requests, возвращает bid-responses по OpenRTB")
+Container_Ext(apiGateway, "API Gateway", "Nginx/LUA", "Routing, rate limit, auth, circuit breaker")
+Container(auctionEngine, "Auction Engine\n(Сервер аукциона)", "C++", "Взвешивание ставок, бизнес-правила, расчёт победителя аукциона") 
+
+Container(statsService, "Сервис статистики", , "запись статистики") 
+ContainerDb(statisticaDB, "База Статистики", "ClickHouse", "Учет кликов, просмотров") 
+ContainerDb(clientDB, "База данных рекламных кампаний клиентов adScale", "PostgreSQL", "Кампании")  
+ContainerDb(campagingCache, "снепшот БД кампаний", "Redis", "кеш БД, для обновлений и fallover") 
+
+
+System_Boundary(bingingService, "Сервис ставок") {
+    Container(api, "gRPC API", "", "принимает запросы, формирует ответы") 
+    Container(adSrv, "Сервси ставок", "", "Определение подходящей кампании") 
+    Container(inMemoryCashe, "Снепшот БД", "", "Кеш кампаний в памяти сервиса") 
+    ' ====================== База данных ======================
+}
+
+Rel(dspPartner, apiGateway, "Запрос ставок от DSP-партнера", "HTTPS / OpenRTB")
+Rel(apiGateway, api, "Запрос ставок у клиентов adScale", "gRPC") 
+Rel(auctionEngine, api, "Запрос ставок у клиентов adScale", "gRPC") 
+
+Rel(api, adSrv, "пакетная запись кликов в БД", "JDBC")  
+Rel(adSrv,inMemoryCashe,  "поиск кампаний", "")  
+Rel(inMemoryCashe, campagingCache, "Загрузка снепшота в кеш сервиса", "при старте или обновлении данных по кампаниям") 
+Rel(inMemoryCashe, clientDB, "Загрузка снепшота в кеш", "JDBC") 
+Rel(campagingCache, clientDB, "Запрос данных кампании из БД", "JDBC","в случае если недоступен снепшот в кеше Redis, в случае промаха в кеше") 
+Rel(adSrv, statsService, "Статистика", "Apache Kafka", "асинхронная отправка статистики о ставке по кампании")
+Rel(statsService, statisticaDB, "пакетная запись кликов в БД", "JDBC") 
+
+
+@enduml
