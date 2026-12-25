@@ -5,14 +5,11 @@ LAYOUT_LEFT_RIGHT()
 
 title C4 Container Diagram — AdScale (TO-BE)
 
-' ====================== Акторы ======================
 Person(advertiser, "Рекламодатель", "Управляет кампаниями, бюджетами и ставками через личный кабинет")
 Person_Ext(endUser, "Пользователь сайта/приложения", "Просматривает рекламу, кликает по баннерам")
 System_Ext(dspPartner, "DSP-партнёр", "принимает bid-requests, возвращает bid-responses по OpenRTB")
 System_Ext(paymentGateway, "Платёжный шлюз", "Обработка пополнения рекламных бюджетов")
 
-
-' ====================== Монолит ======================
 System_Boundary(adScale, "AdScale Платформа") {
     Container_Ext(apiGateway, "API Gateway", "Nginx/LUA", "Routing, rate limit, auth, circuit breaker")
 
@@ -39,36 +36,28 @@ System_Boundary(adScale, "AdScale Платформа") {
     ContainerDb(clientFinDB, "Фин. база  клиентов", "PostgreSQL", "Финансы")  
 }
 
-'============ Управление кампаниями =========
 Rel(apiGateway, adCabinet, "Управляет кампаниями, бюджетами, финансами", "gRPC")
 Rel(adCabinet, adManagement, "Управление кампаниями", "gRPC") 
 Rel(adManagement, clientDB, "Управление кампаниями", "JDBC") 
-'============ Финансы =======================
-Rel(adCabinet, financialService, "Управление финансами", "gRPC/Callback") 
+Rel(adManagement, analyticsService, "Запросы аналитики", "Apache Kafka")
+Rel(adCabinet, financialService, "Управление финансами", "Apache Kafka") 
 Rel(financialService,clientFinDB,"Финансовые операции","JDBC")
-Rel(adCabinet, analyticsService, "Запросы аналитики", "gRPC/Callback") 
+Rel(adCabinet, analyticsService, "Запросы аналитики", "Apache Kafka") 
 Rel(adCabinet, paymentGateway, "Проведение платежей", "HTTPS") 
-Rel(analyticsService,financialService,"Информация по финансовым операциям","Kafka apache")
-'============ Аналитика =====================
-Rel(financialService, analyticsService, "Запросы аналитики", "gRPC/Callback") 
+Rel(analyticsService,financialService,"Информация по финансовым операциям","Apache Kafka")
 Rel(analyticsService, analiticDB, "Запросы статистики (Чтение реплики)", "JDBC") 
-
-'============= обращение к системе ==========
+Rel(financialService, adManagement, "Обновление балансов и лимитов рекламных кампаний", "Apache Kafka") 
 Rel(endUser, apiGateway,"Просмотр рекламы, клики", "HTTPS / REST API")
 Rel(advertiser, apiGateway,"Управляет кампаниями и бюджетами", "HTTPS", "HTTPS")
-'Rel(dspProxy, dsp, "Запрос ставок у подключенных DSP", "HTTPS / OpenRTB")
-'============= Показ рекламы и аукцион =======
 Rel(apiGateway, deliveryService, "Запрос на просмотр рекламы, клики", "gRPC")
 Rel(deliveryService, auctionEngine, "Запрос рекламного блока", "gRPC") 
 Rel(auctionEngine, adService, "Запрос ставок у клиентов adScale", "gRPC") 
-'Rel(adService, clientDB, "Запрос данных кампании из БД", "JDBC","в случае если недоступен снепшот в кеше Redis") 
 Rel(adService, statsService, "Статистика", "Apache Kafka")
 Rel(auctionEngine, auctionDB, "обработка аукциона", "JDBC") 
-Rel(deliveryService, statsService, "информация о кликах", "Apache Kafka") 
+Rel(deliveryService, statsService, "информация о кликах и просмотрах", "Apache Kafka") 
+Rel(deliveryService, financialService, "информация о кликах и просмотрах", "Apache Kafka") 
 Rel(statsService, statisticaDB, "пакетная запись кликов в БД", "JDBC") 
 Rel(analyticsService, statsService, "Запросы статистики", "Apache Kafka") 
-
-
 Rel(dspPartner,apiGateway, "Запрос ставок от DSP-партнера", "HTTPS / OpenRTB")
 Rel(apiGateway, adService, "Запрос ставок у клиентов adScale", "gRPC") 
 
