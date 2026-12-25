@@ -34,7 +34,7 @@ System_Boundary(adScale, "AdScale Платформа") {
     ' ====================== База данных ======================
     ContainerDb(auctionDB, "База Аукциона", "PostgreSQL", "Ставки")  
     ContainerDb(statisticaDB, "База Статистики", "ClickHouse", "Учет кликов, просмотров") 
-    ContainerDb(statisticaDBr, "База Аналитики", "ClickHouse", "Построение аналитики")    
+    ContainerDb(analiticDB, "База Аналитики", "ClickHouse", "Построение аналитики")    
     ContainerDb(clientDB, "База данных рекламных кампаний клиентов adScale", "PostgreSQL", "Кампании")  
     ContainerDb(clientFinDB, "Фин. база  клиентов", "PostgreSQL", "Финансы")  
 }
@@ -48,9 +48,10 @@ Rel(adCabinet, financialService, "Управление финансами", "gRP
 Rel(financialService,clientFinDB,"Финансовые операции","JDBC")
 Rel(adCabinet, analyticsService, "Запросы аналитики", "gRPC/Callback") 
 Rel(adCabinet, paymentGateway, "Проведение платежей", "HTTPS") 
+Rel(analyticsService,financialService,"Информация по финансовым операциям","Kafka apache")
 '============ Аналитика =====================
 Rel(financialService, analyticsService, "Запросы аналитики", "gRPC/Callback") 
-Rel(analyticsService, statisticaDBr, "Запросы статистики (Чтение реплики)", "JDBC") 
+Rel(analyticsService, analiticDB, "Запросы статистики (Чтение реплики)", "JDBC") 
 
 '============= обращение к системе ==========
 Rel(endUser, apiGateway,"Просмотр рекламы, клики", "HTTPS / REST API")
@@ -60,13 +61,13 @@ Rel(advertiser, apiGateway,"Управляет кампаниями и бюдж�
 Rel(apiGateway, deliveryService, "Запрос на просмотр рекламы, клики", "gRPC")
 Rel(deliveryService, auctionEngine, "Запрос рекламного блока", "gRPC") 
 Rel(auctionEngine, adService, "Запрос ставок у клиентов adScale", "gRPC") 
-Rel(adService, clientDB, "Запрос данных кампании из БД", "JDBC","в случае если недоступен снепшот в кеше Redis") 
+'Rel(adService, clientDB, "Запрос данных кампании из БД", "JDBC","в случае если недоступен снепшот в кеше Redis") 
 Rel(adService, statsService, "Статистика", "Apache Kafka")
 Rel(auctionEngine, auctionDB, "обработка аукциона", "JDBC") 
 Rel(deliveryService, statsService, "информация о кликах", "Apache Kafka") 
-
 Rel(statsService, statisticaDB, "пакетная запись кликов в БД", "JDBC") 
-Rel_U(statisticaDB, statisticaDBr, "репликация") 
+Rel(analyticsService, statsService, "Запросы статистики", "Apache Kafka") 
+
 
 Rel(dspPartner,apiGateway, "Запрос ставок от DSP-партнера", "HTTPS / OpenRTB")
 Rel(apiGateway, adService, "Запрос ставок у клиентов adScale", "gRPC") 
