@@ -1,6 +1,10 @@
 @startuml
 !include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
 
+!include <tupadr3/devicons/postgresql>
+!include <tupadr3/devicons/redis>
+!include <logos/kafka>
+
 LAYOUT_LEFT_RIGHT()
 
 title C4 Container Diagram — AdScale (TO-BE)
@@ -12,6 +16,7 @@ System_Ext(paymentGateway, "Платёжный шлюз", "Обработка п
 
 System_Boundary(adScale, "AdScale Платформа") {
     Container_Ext(apiGateway, "API Gateway", "Nginx/LUA", "Routing, rate limit, auth, circuit breaker")
+    Container_Ext(kafka, "Apache Kafka", "Apache Kafka", "Транспорт",$sprite="kafka,scale=0.4")
 
     Container(adService, "Bidding Service\n(Сервис ставок)", "C++, Go", "Принимает запросы на участие в аукционе для клиентов AdService, подбирает кандидатов в рекламу") 
 
@@ -29,36 +34,54 @@ System_Boundary(adScale, "AdScale Платформа") {
 
     Container(adManagement, "Campaign Management\n(Сервис управления кампаниями)", "Node.js + JavaScript", "Управление кампаниями")
     ' ====================== База данных ======================
-    ContainerDb(auctionDB, "База Аукциона", "PostgreSQL", "Ставки")  
-    ContainerDb(statisticaDB, "База Статистики", "ClickHouse", "Учет кликов, просмотров") 
-    ContainerDb(analiticDB, "База Аналитики", "ClickHouse", "Построение аналитики")    
-    ContainerDb(clientDB, "База данных рекламных кампаний клиентов adScale", "PostgreSQL", "Кампании")  
-    ContainerDb(clientFinDB, "Фин. база  клиентов", "PostgreSQL", "Финансы")  
-}
+    ContainerDb(auctionDB, "База Аукциона", "PostgreSQL", "Ставки\n(Master/Slave)", $sprite="postgresql")  
+    ContainerDb(statisticaDB, "База Статистики", "ClickHouse", "Учет кликов, просмотров\n(Master/Slave, Шардирование)", $sprite="postgresql") 
+    ContainerDb(analiticDB, "База Аналитики", "ClickHouse", "Построение аналитики\n(Master/Slave, Шардирование)", $sprite="postgresql")    
+    ContainerDb(clientDB, "База данных рекламных кампаний клиентов adScale", "PostgreSQL", "Кампании\n(Master/Slave)", $sprite="postgresql")  
+    ContainerDb(clientFinDB, "Фин. база  клиентов", "PostgreSQL", "Финансы\n(Master/Slave)", $sprite="postgresql")  
+    ContainerDb(casheDB, "Кеш сервиса ставок", "Redis", "Кампании, бюджеты кампаний\n(Master/Slave)", $sprite="redis" )  
+    ContainerDb(casheSessionDB, "Redis", "Redis", "Кэш и сессии\n(Master/Slave)", $sprite="redis" ) 
 
+}
+Rel(deliveryService, casheSessionDB, "кеш сервиса") 
+Rel(adService, casheDB, "запрос кампаний и бюджетов") 
+Rel(casheDB, clientDB, "промах кеша / прогрев", "JDBC")
 Rel(apiGateway, adCabinet, "Управляет кампаниями, бюджетами, финансами", "gRPC")
 Rel(adCabinet, adManagement, "Управление кампаниями", "gRPC") 
 Rel(adManagement, clientDB, "Управление кампаниями", "JDBC") 
-Rel(adManagement, analyticsService, "Запросы аналитики", "Apache Kafka")
-Rel(adCabinet, financialService, "Управление финансами", "Apache Kafka") 
 Rel(financialService,clientFinDB,"Финансовые операции","JDBC")
-Rel(adCabinet, analyticsService, "Запросы аналитики", "Apache Kafka") 
 Rel(adCabinet, paymentGateway, "Проведение платежей", "HTTPS") 
-Rel(analyticsService,financialService,"Информация по финансовым операциям","Apache Kafka")
 Rel(analyticsService, analiticDB, "Запросы статистики (Чтение реплики)", "JDBC") 
-Rel(financialService, adManagement, "Обновление балансов и лимитов рекламных кампаний", "Apache Kafka") 
 Rel(endUser, apiGateway,"Просмотр рекламы, клики", "HTTPS / REST API")
 Rel(advertiser, apiGateway,"Управляет кампаниями и бюджетами", "HTTPS", "HTTPS")
 Rel(apiGateway, deliveryService, "Запрос на просмотр рекламы, клики", "gRPC")
 Rel(deliveryService, auctionEngine, "Запрос рекламного блока", "gRPC") 
 Rel(auctionEngine, adService, "Запрос ставок у клиентов adScale", "gRPC") 
-Rel(adService, statsService, "Статистика", "Apache Kafka")
 Rel(auctionEngine, auctionDB, "обработка аукциона", "JDBC") 
-Rel(deliveryService, statsService, "информация о кликах и просмотрах", "Apache Kafka") 
-Rel(deliveryService, financialService, "информация о кликах и просмотрах", "Apache Kafka") 
 Rel(statsService, statisticaDB, "пакетная запись кликов в БД", "JDBC") 
-Rel(analyticsService, statsService, "Запросы статистики", "Apache Kafka") 
 Rel(dspPartner,apiGateway, "Запрос ставок от DSP-партнера", "HTTPS / OpenRTB")
 Rel(apiGateway, adService, "Запрос ставок у клиентов adScale", "gRPC") 
+
+Rel(clientDB, casheDB, "Загрузка данных в кеш", "") 
+Rel(adManagement, kafka, "изменения кампаний", "Apache Kafka")
+Rel(kafka, casheDB, "обновление кеша кампаний", "Apache Kafka")
+Rel(kafka, casheDB, "обновление бюджетов в кеше", "Apache Kafka")
+
+Rel(analyticsService,kafka,"Информация по финансовым операциям","Apache Kafka")
+Rel(adCabinet, kafka, "Запросы аналитики", "Apache Kafka") 
+Rel(adManagement, kafka, "Запросы аналитики", "Apache Kafka")
+Rel(adCabinet, kafka, "Управление финансами", "Apache Kafka") 
+Rel(financialService, kafka, "Обновление балансов и лимитов рекламных кампаний", "Apache Kafka") 
+Rel(deliveryService, kafka, "информация о кликах и просмотрах", "Apache Kafka") 
+Rel(analyticsService, kafka, "Запросы статистики", "Apache Kafka") 
+Rel(adService, kafka, "Статистика, ставки", "Apache Kafka")
+Rel(kafka,financialService,"Информация по финансовым операциям","Apache Kafka")
+Rel(kafka,financialService,"Ставки","Apache Kafka")
+Rel(kafka, analyticsService, "Запросы аналитики", "Apache Kafka") 
+Rel(kafka, adManagement, "Обновление балансов и лимитов рекламных кампаний", "Apache Kafka") 
+Rel(kafka, statsService, "информация о кликах и просмотрах", "Apache Kafka") 
+Rel(kafka, financialService, "информация о кликах и просмотрах", "Apache Kafka") 
+Rel(kafka, statsService, "Запросы статистики", "Apache Kafka") 
+Rel(kafka, statsService, "Статистика", "Apache Kafka")
 
 @enduml
