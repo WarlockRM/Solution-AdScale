@@ -2,7 +2,9 @@
 skinparam responseMessageBelowArrow true
 
 actor "DSP Партнер" as dsp
+actor "Пользователь" as usr
 participant "API Gateway" as apigtw
+participant "Delivery Service" as dlv
 box "Сервис ставок"
 participant "севис" as srv
 participant "снепшот БД" as cashe
@@ -11,7 +13,11 @@ database "Кеш кампаний\nв Redis" as redis
 database "БД кампаний" as db
 queue "Kafka" as kafka
 participant "Сервис статистики" as stat
-participant "БД статистики" as statdb
+database "БД статистики" as statdb
+
+participant "Сервис Финансов" as fin
+database "БД финансов" as findb
+
 
 == инициализация ==
 redis -> db: загрузка снепшота кампаний
@@ -44,13 +50,31 @@ end
   srv->>kafka: статистика по операции, асинхонная отправка
 apigtw<--srv: bidding response
 dsp <-- apigtw: openRTB response
+  kafka->>fin: сохраниение ставки
+  fin->findb: сохранение статистики
   kafka->>stat: обработка сообщения
-  stat->>statdb: сохранение статистики
+  stat->statdb: сохранение статистики
+== обработка просмотров и кликов ==
 
-== Периодические служебные операции ==
+  usr -> apigtw: просмотр рекламы\nили клик
 
-redis -> db: бновление кеша
+  apigtw -> dlv: обрабьотка события
+  dlv ->> kafka: информация о просмотре или клике 
+  kafka->>fin: сохраниение ставки
+  fin->>fin: обработка события
+  fin->findb: обновление балансов
+  fin->>kafka: событие об обновлении балансов
+  kafka ->> redis: событие об обновлении балансов
+  redis ->>cashe: обновление балансов
+
+== Периодические служебные ставки ==
+par
+redis -> db: обновление кеша
 db --> redis:
+else 
+redis -> findb: обновление кеша
+findb --> redis:
+end par
 cashe -> redis: обновление снепшота
 redis --> cashe:
 
